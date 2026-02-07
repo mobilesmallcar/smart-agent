@@ -1,6 +1,9 @@
+import logging
+from typing import List
+
 from pymilvus import MilvusClient, IndexType, DataType
-from utils.connection import get_embedding_model, get_milvus_client
-from utils.mysql_service import get_main_dishes_data
+
+from utils.connection import get_milvus_client, get_embedding_model
 
 
 def _build_milvus_schema():
@@ -34,44 +37,87 @@ def _build_milvus_index():
     return index_params
 
 
-def _build_milvus_client():
-    return get_milvus_client()
-
-
-def build_milvus(mysql_jsons):
+async def async_build_milvus(mysql_jsons: List[str]):
     """
-    使用
-    :return:
+        异步构建 Milvus 集合并插入数据（用于初始化向量库）
+
+        :param mysql_jsons: List[str]，需要向量化并存储的文本列表
+                            （例如 [dish["description"] for dish in mysql_rows]
+                             或 f"{dish['dish_name']}: {dish['description']}" 等组合文本）
+        :return: 插入结果
     """
-    # 1.获取数据
-    print("获取到数据", len(mysql_jsons))
-    print(mysql_jsons)
-    # 2.获取客户端和集合名称
-    client, collections_name = _build_milvus_client()
-    if client.has_collection(collection_name=collections_name):
-        client.drop_collection(collection_name=collections_name)
-    # 3、创建collection
+    client, collection_name = get_milvus_client()
+    logging.info(f"开始构建 Milvus 集合: {collection_name}，数据量: {len(mysql_jsons)}")
+
+    # 1. 如果已存在，删除旧集合（初始化时常用，生产慎用）
+    if await client.has_collection(collection_name):
+        logging.info(f"删除已存在的集合: {collection_name}")
+        await client.drop_collection(collection_name)
+
     # 获取schema和index
     schema = _build_milvus_schema()
     index_params = _build_milvus_index()
-
-    res = client.create_collection(
-        collection_name=collections_name,
+    await client.create_collection(
+        collection_name=collection_name,
         schema=schema,
         index_params=index_params
     )
-    # 3、使用embedding模型对menu_items数据进行向量化
-    embedding_model = get_embedding_model()
-    vector_list = embedding_model.embed_documents(mysql_jsons)
+    logging.info("开始向量化...")
+    vectors = await get_embedding_model().aembed_documents(mysql_jsons)
 
-    # 4、向milvus中插入数据
-    insert_data = []
-    for vector, mysql_json in zip(vector_list, mysql_jsons):
-        insert_data.append(
-            {
-                "vector": vector,
-                "text": mysql_json
-            }
-        )
-    res = client.insert(collections_name, insert_data)
-    print(res)
+    # 6. 准备插入数据
+    data = [
+        {"vector": vector, "text": text}
+        for vector, text in zip(vectors, mysql_jsons)
+    ]
+
+    # 7. 插入数据
+    res = await client.insert(
+        collection_name=collection_name,
+        data=data
+    )
+    logging.info(f"数据插入完成: {res}")
+
+    # 8. （推荐）加载集合，使其可搜索（不 load 的话搜索会报错）
+    await client.load_collection(collection_name=collection_name)
+    logging.info(f"集合 {collection_name} 已加载，可搜索")
+
+    return res
+
+# def build_milvus(mysql_jsons):
+#     """
+#     使用
+#     :return:
+#     """
+#     # 1.获取数据
+#     print("获取到数据", len(mysql_jsons))
+#     print(mysql_jsons)
+#     # 2.获取客户端和集合名称
+#     client, collections_name = _build_milvus_client()
+#     if client.has_collection(collection_name=collections_name):
+#         client.drop_collection(collection_name=collections_name)
+#     # 3、创建collection
+#     # 获取schema和index
+#     schema = _build_milvus_schema()
+#     index_params = _build_milvus_index()
+#
+#     res = client.create_collection(
+#         collection_name=collections_name,
+#         schema=schema,
+#         index_params=index_params
+#     )
+#     # 3、使用embedding模型对menu_items数据进行向量化
+#     embedding_model = get_embedding_model()
+#     vector_list = embedding_model.embed_documents(mysql_jsons)
+#
+#     # 4、向milvus中插入数据
+#     insert_data = []
+#     for vector, mysql_json in zip(vector_list, mysql_jsons):
+#         insert_data.append(
+#             {
+#                 "vector": vector,
+#                 "text": mysql_json
+#             }
+#         )
+#     res = client.insert(collections_name, insert_data)
+#     print(res)

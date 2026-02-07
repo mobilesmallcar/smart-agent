@@ -2,11 +2,11 @@ from decimal import Decimal
 
 from configuration.config import key_name_mapping
 from utils.connection import get_embedding_model, get_milvus_client
-from utils.milvus_service import build_milvus
+from utils.milvus_service import async_build_milvus
 from utils.mysql_service import get_main_dishes_data, insert_reservation_order
 
 
-def search_main_dishes(to='json'):
+async def search_main_dishes(to='json'):
     """
         查找当前餐厅当中的特色主打主菜，不包含所有菜系，仅包含特色主菜
             return :
@@ -19,7 +19,8 @@ def search_main_dishes(to='json'):
                     description->主菜的描述
       """
     # 获取数据库数据
-    rows = get_main_dishes_data()
+    rows = await get_main_dishes_data()
+    print("rows",rows)
 
     menu_items = []
     for item in rows:
@@ -40,7 +41,7 @@ def search_main_dishes(to='json'):
     return menu_items
 
 
-def search_similar_dishes(user_query: str):
+async def search_similar_dishes(user_query: str):
     """
     基于用户的口味，来去查找相关的菜品
     """
@@ -50,10 +51,10 @@ def search_similar_dishes(user_query: str):
     query_vector = embeddings.embed_query(user_query)
 
     # 2、连接milvus，进行向量搜索
-    client, collection_name = get_milvus_client()
+    client, collection_name = await get_milvus_client()
 
     # 3、进行向量搜索
-    search_res = client.search(
+    search_res = await client.search(
         collection_name=collection_name,
         data=[query_vector],
         anns_field="vector",
@@ -94,7 +95,14 @@ def reservation_order(
     # print("预定成功")
 
 
-def sync_milvus_data():
-    build_milvus(search_main_dishes(to='str'))
+async def sync_milvus_data():
+    mysql_data = await search_main_dishes(to='str')
+    await async_build_milvus(mysql_data)
 
-# sync_milvus_data()
+
+# 用于直接运行测试
+if __name__ == "__main__":
+    import asyncio
+
+    # 运行测试
+    asyncio.run(sync_milvus_data())

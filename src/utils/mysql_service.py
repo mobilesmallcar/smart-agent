@@ -1,20 +1,26 @@
-import pymysql
-from utils.connection import get_mysql_config
+from utils.connection import get_mysql_pool
+import asyncmy
 
 
-def execute_sql(sql, values=None):
-    with pymysql.connect(**get_mysql_config()) as conn:
-        with conn.cursor(pymysql.cursors.DictCursor) as cursor:
+async def execute_sql(sql: str, values=None, fetch: bool = True):
+    """
+    fetch=True 时返回查询结果，False 时仅执行（INSERT/UPDATE 等）
+    """
+    mysql_pool = await get_mysql_pool()
+    async with mysql_pool.acquire() as conn:  # 从池子借连接，用完自动归还
+        async with conn.cursor() as cursor:
             if values:
-                cursor.execute(sql, values)
-                conn.commit()
+                await cursor.execute(sql, values)
             else:
-                cursor.execute(sql)
-                rows = cursor.fetchall()
-                return rows
+                await cursor.execute(sql)
+
+            if fetch:
+                return await cursor.fetchall()
+            else:
+                await conn.commit()  # INSERT/UPDATE 需要 commit
 
 
-def get_main_dishes_data():
+async def get_main_dishes_data():
     sql = """
           SELECT id,
                  dish_name,
@@ -30,30 +36,21 @@ def get_main_dishes_data():
           FROM menu_items
           WHERE is_featured = 1
           """
-    rows = execute_sql(sql)
-    return rows
+    return await execute_sql(sql, fetch=True)
 
 
-def insert_reservation_order(num_people,
-                             num_children,
-                             arrival_time,
-                             seat_preference,
-                             main_dish_preference,
-                             comment):
+async def insert_reservation_order(
+        num_people, num_children, arrival_time,
+        seat_preference, main_dish_preference, comment
+):
     sql = """
           INSERT INTO reservation_order
-          (num_people, num_children, arrival_time, seat_preference, main_dish_preference, other_comments)
-          VALUES (%s, %s, %s, %s, %s, %s) \
+          (num_people, num_children, arrival_time, seat_preference,
+           main_dish_preference, other_comments)
+          VALUES (%s, %s, %s, %s, %s, %s)
           """
-
-    # 按字段顺序传入值（最简单、最常用）
     values = (
-        num_people,
-        num_children,
-        arrival_time,
-        seat_preference,
-        main_dish_preference,
-        comment,
+        num_people, num_children, arrival_time,
+        seat_preference, main_dish_preference, comment
     )
-    execute_sql(sql, values)
-    # return rows
+    await execute_sql(sql, values, fetch=False)
