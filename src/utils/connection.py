@@ -18,7 +18,7 @@ def get_mysql_config():
     return result
 
 
-def get_milvus_config():
+def _get_milvus_config():
     result = {
         "uri": os.getenv("MILVUS_URI"),
         "token": os.getenv("MILVUS_TOKEN"),
@@ -30,12 +30,12 @@ def get_milvus_config():
 
 def get_milvus_client():
     from pymilvus import MilvusClient
-    milvus_config = get_milvus_config()
+    milvus_config = _get_milvus_config()
     client = MilvusClient(
         uri=milvus_config['uri'],
         token=milvus_config['token']
     )
-    return client
+    return client, milvus_config['collection_name']
 
 
 def get_system_prompt():
@@ -76,3 +76,14 @@ def get_embedding_data(model="BAAI/bge-m3", data: List[str] = []):
         model="BAAI/bge-m3"
     )
     return embedding_model.embed_documents(data)
+
+
+def get_mcp_client():
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+    client = MultiServerMCPClient(
+        connections={
+            ''
+        }
+    )
+# def get_checkpoint_saver():
+#     from langgraph.checkpoint.sqlite import

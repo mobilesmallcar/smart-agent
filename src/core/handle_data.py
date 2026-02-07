@@ -37,7 +37,7 @@ def search_main_dishes(to='json'):
             menu_items.append(new_result)
         else:
             raise ValueError("to参数错误")
-    print(f"测试一下返回格式{to}:获取到的菜系:", menu_items, "获取到的数据有:", len(rows))
+    print(f"测试一下返回格式{to}:获取到的菜系:", [print(item) for item in menu_items], "获取到的数据有:", len(rows))
     return menu_items
 
 
@@ -46,21 +46,23 @@ def search_similar_dishes(user_query: str):
     基于用户的口味，来去查找相关的菜品
     """
     # 1、构建用户query的向量
+    print("客户问到:", user_query)
     embeddings = get_embedding_model()
     query_vector = embeddings.embed_query(user_query)
 
     # 2、连接milvus，进行向量搜索
-    client = get_milvus_client()
+    client, collection_name = get_milvus_client()
 
     # 3、进行向量搜索
     search_res = client.search(
-        collection_name="menu_items",
+        collection_name=collection_name,
         data=[query_vector],
         anns_field="vector",
         output_fields=["text"],
         limit=1
     )
     print("当前查找结果为：", search_res)
+    # data: [[{'id': 464106178340458506, 'distance': 0.9028173685073853, 'entity': {'text'}}]]
     # 4、解析搜索结果
     if search_res:
         all_results = search_res[0]
@@ -96,5 +98,4 @@ def reservation_order(
 def sync_milvus_data():
     build_milvus(search_main_dishes(to='str'))
 
-
-sync_milvus_data()
+# sync_milvus_data()

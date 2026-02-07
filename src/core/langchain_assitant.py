@@ -41,17 +41,18 @@ def make_reservation(num_people: int, num_children: int, arrival_time: str, seat
 async def create_agent():
     agent = get_agent(
         model="gpt-4o-mini",
-        tools=[tool_search_main_dishes, user_flavor_search]
+        tools=[tool_search_main_dishes, user_flavor_search, make_reservation]
     )
 
 
 if __name__ == '__main__':
-    # num_people:int,num_children:int,arrival_time:str,seat_preference:str,main_dish_preference:str,comment:str
+    print(f"{'测试获取菜品':*^50}")
+    search_main_dishes()
+    print(f"{'测试获取用户问题':*^50}")
+    res = search_similar_dishes("有什么鱼")
+    print("对于用户问题，返回结果为:\n", '\n'.join(res[0].split('\\n')))
+    print(f"{'测试进行预订':*^50}")
     res = make_reservation.invoke(
-        {"num_people": 2, "num_children": 1, "arrival_time": "2024-01-01 18", "seat_preference": "",
+        {"num_people": 2, "num_children": 1, "arrival_time": "2026-02-14 18", "seat_preference": "",
          "main_dish_preference": "", "comment": ""})
     print(res)
-
-if __name__ == '__main__':
-    # search_main_dishes()
-    search_similar_dishes("有什么菜")

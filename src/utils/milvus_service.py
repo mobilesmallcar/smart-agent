@@ -1,5 +1,5 @@
 from pymilvus import MilvusClient, IndexType, DataType
-from utils.connection import get_milvus_config, get_embedding_model, get_milvus_client
+from utils.connection import get_embedding_model, get_milvus_client
 from utils.mysql_service import get_main_dishes_data
 
 
@@ -35,10 +35,7 @@ def _build_milvus_index():
 
 
 def _build_milvus_client():
-    milvus_config = get_milvus_config()
-    client = get_milvus_client()
-    collections_name = milvus_config['collection_name']
-    return client, collections_name
+    return get_milvus_client()
 
 
 def build_milvus(mysql_jsons):
