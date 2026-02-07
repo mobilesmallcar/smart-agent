@@ -1,0 +1,100 @@
+from decimal import Decimal
+
+from configuration.config import key_name_mapping
+from utils.connection import get_embedding_model, get_milvus_client
+from utils.milvus_service import build_milvus
+from utils.mysql_service import get_main_dishes_data, insert_reservation_order
+
+
+def search_main_dishes(to='json'):
+    """
+        查找当前餐厅当中的特色主打主菜，不包含所有菜系，仅包含特色主菜
+            return :
+                dict:
+                    id->主菜的ID
+                    dish_name->主菜的名称
+                    flavor->主菜的口味
+                    price->主菜的价格
+                    category->主菜的分类
+                    description->主菜的描述
+      """
+    # 获取数据库数据
+    rows = get_main_dishes_data()
+
+    menu_items = []
+    for item in rows:
+        if to == 'json':
+            menu_item = {}
+            for key, value in item.items():
+                menu_item[key_name_mapping[key]] = value
+            menu_items.append(menu_item)
+        elif to == 'str':
+            new_result = ""
+            for key, value in item.items():
+                if type(value) == Decimal:
+                    value = float(value)
+                new_result += f"{key_name_mapping[key]}: {value}\n"
+            menu_items.append(new_result)
+        else:
+            raise ValueError("to参数错误")
+    print(f"测试一下返回格式{to}:获取到的菜系:", menu_items, "获取到的数据有:", len(rows))
+    return menu_items
+
+
+def search_similar_dishes(user_query: str):
+    """
+    基于用户的口味，来去查找相关的菜品
+    """
+    # 1、构建用户query的向量
+    embeddings = get_embedding_model()
+    query_vector = embeddings.embed_query(user_query)
+
+    # 2、连接milvus，进行向量搜索
+    client = get_milvus_client()
+
+    # 3、进行向量搜索
+    search_res = client.search(
+        collection_name="menu_items",
+        data=[query_vector],
+        anns_field="vector",
+        output_fields=["text"],
+        limit=1
+    )
+    print("当前查找结果为：", search_res)
+    # 4、解析搜索结果
+    if search_res:
+        all_results = search_res[0]
+        # all_results: 列表
+        final_result = []
+
+        for item in all_results:
+            item_str = item["entity"]['text']
+            final_result.append(item_str)
+
+        return final_result
+    else:
+        return "在当前库里面没有找到和用户喜好相关的菜品"
+
+
+def reservation_order(
+        num_people,
+        num_children,
+        arrival_time,
+        seat_preference,
+        main_dish_preference,
+        comment
+):
+    insert_reservation_order(num_people,
+                             num_children,
+                             arrival_time,
+                             seat_preference,
+                             main_dish_preference,
+                             comment)
+    # print("预定成功")
+
+
+def sync_milvus_data():
+    build_milvus(search_main_dishes(to='str'))
+
+
+sync_milvus_data()
