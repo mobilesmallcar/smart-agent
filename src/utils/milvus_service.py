@@ -46,7 +46,7 @@ async def async_build_milvus(mysql_jsons: List[str]):
                              或 f"{dish['dish_name']}: {dish['description']}" 等组合文本）
         :return: 插入结果
     """
-    client, collection_name = get_milvus_client()
+    client, collection_name = await get_milvus_client()
     logging.info(f"开始构建 Milvus 集合: {collection_name}，数据量: {len(mysql_jsons)}")
 
     # 1. 如果已存在，删除旧集合（初始化时常用，生产慎用）
@@ -63,7 +63,19 @@ async def async_build_milvus(mysql_jsons: List[str]):
         index_params=index_params
     )
     logging.info("开始向量化...")
-    vectors = await get_embedding_model().aembed_documents(mysql_jsons)
+    try:
+        vectors = await get_embedding_model().aembed_documents(mysql_jsons)
+    except (AttributeError, NotImplementedError):
+        # 如果不支持异步，降级到同步（使用 run_in_executor 避免阻塞）
+        logging.warning("模型不支持异步嵌入，使用线程池执行同步计算")
+        import asyncio
+        loop = asyncio.get_event_loop()
+        vectors = await loop.run_in_executor(
+            None,
+            get_embedding_model().embed_documents,
+            mysql_jsons
+        )
+    # vectors = await get_embedding_model().aembed_documents(mysql_jsons)
 
     # 6. 准备插入数据
     data = [

@@ -8,7 +8,7 @@ async def execute_sql(sql: str, values=None, fetch: bool = True):
     """
     mysql_pool = await get_mysql_pool()
     async with mysql_pool.acquire() as conn:  # 从池子借连接，用完自动归还
-        async with conn.cursor() as cursor:
+        async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
             if values:
                 await cursor.execute(sql, values)
             else:
@@ -18,6 +18,7 @@ async def execute_sql(sql: str, values=None, fetch: bool = True):
                 return await cursor.fetchall()
             else:
                 await conn.commit()  # INSERT/UPDATE 需要 commit
+                return None
 
 
 async def get_main_dishes_data():

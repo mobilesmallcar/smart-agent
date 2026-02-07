@@ -10,4 +10,6 @@ async def sync_milvus():
 
 
 if __name__ == '__main__':
-    sync_milvus()
+    import asyncio
+
+    asyncio.run(sync_milvus())

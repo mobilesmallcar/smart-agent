@@ -5,6 +5,8 @@ import asyncmy
 import pymysql
 import os
 
+from sqlalchemy.util import await_only
+
 from configuration.config import *
 from langchain_huggingface import HuggingFaceEmbeddings
 
@@ -58,7 +60,7 @@ async def init_milvus_client():
 
 
 def get_system_prompt():
-    with open(str(SYSTEM_PROMPT_FILE)) as f:
+    with open(str(SYSTEM_PROMPT_FILE), 'r', encoding="utf-8") as f:
         content = f.read()
         print(f"系统提示词:{content}")
     return content
@@ -142,7 +144,7 @@ def get_embedding_model(model: str = "BAAI/bge-m3"):
     global embedding_model, _embedding_initialized
     if not _embedding_initialized:
         logging.info("Embedding模型未初始化，正在自动初始化...")
-        return init_embedding_model(model)
+        init_embedding_model(model)
     return embedding_model
 
 

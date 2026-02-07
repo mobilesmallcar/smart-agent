@@ -20,7 +20,7 @@ async def search_main_dishes(to='json'):
       """
     # 获取数据库数据
     rows = await get_main_dishes_data()
-    print("rows",rows)
+    print("rows", rows)
 
     menu_items = []
     for item in rows:
@@ -78,7 +78,7 @@ async def search_similar_dishes(user_query: str):
         return "在当前库里面没有找到和用户喜好相关的菜品"
 
 
-def reservation_order(
+async def reservation_order(
         num_people,
         num_children,
         arrival_time,
@@ -86,12 +86,12 @@ def reservation_order(
         main_dish_preference,
         comment
 ):
-    insert_reservation_order(num_people,
-                             num_children,
-                             arrival_time,
-                             seat_preference,
-                             main_dish_preference,
-                             comment)
+    await insert_reservation_order(num_people,
+                                   num_children,
+                                   arrival_time,
+                                   seat_preference,
+                                   main_dish_preference,
+                                   comment)
     # print("预定成功")
 
 
