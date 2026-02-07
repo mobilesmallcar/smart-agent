@@ -55,3 +55,39 @@ async def insert_reservation_order(
         seat_preference, main_dish_preference, comment
     )
     await execute_sql(sql, values, fetch=False)
+
+
+async def get_reserver_data():
+    sql = """
+          select id,
+                 num_people,
+                 num_children,
+                 arrival_time,
+                 seat_preference,
+                 main_dish_preference,
+                 other_comments,
+                 created_at
+          from reservation_order \
+          """
+    return await execute_sql(sql, fetch=True)
+
+
+async def get_menu_data():
+    sql = """
+          SELECT id,
+                 dish_name,
+                 price,
+                 description,
+                 category,
+                 spice_level,
+                 flavor,
+                 main_ingredients,
+                 cooking_method,
+                 is_vegetarian,
+                 allergens,
+                 is_available
+          FROM menu_items
+          WHERE is_available = 1
+          ORDER BY category, dish_name
+          """
+    return await execute_sql(sql, fetch=True)

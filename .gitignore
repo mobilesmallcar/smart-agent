@@ -11,4 +11,5 @@ wheels/
 README.md
 pyproject.toml
 .python-version
-main.py
+src/run.py
+uv.lock

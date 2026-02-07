@@ -16,12 +16,14 @@ milvus_client = None  # Milvus 异步客户端（全局只创建一次）
 embedding_model = None  # Embedding 模型（可复用）
 llm = None  # LLM 实例（复用）
 milvus_collection_name: str | None = None
+redis_client = None
 # ==================== 初始化状态标志 ====================
 # 新增：记录各组件初始化状态
 _mysql_initialized = False
 _milvus_initialized = False
 _embedding_initialized = False
 _llm_initialized = False
+_redis_initialized = False
 
 
 async def init_mysql_pool():
@@ -66,15 +68,15 @@ def get_system_prompt():
     return content
 
 
-def get_redis_config():
-    pass
-
-
 # Agent（现代异步方式）
-async def init_agent(model: str = "gpt-4o-mini", tools: list = []):
+async def init_agent(model: str = "gpt-4o-mini", tools: list = [], checkpointer=None):
+    from langgraph.checkpoint.memory import InMemorySaver
     from langchain.agents import create_agent
     from langchain_openai import ChatOpenAI
+
     global llm, _llm_initialized
+    if checkpointer is None:
+        checkpointer = InMemorySaver()
     if llm is None:
         llm = ChatOpenAI(model=model, temperature=0)
         _llm_initialized = True
@@ -83,6 +85,7 @@ async def init_agent(model: str = "gpt-4o-mini", tools: list = []):
         model=llm,
         tools=tools,
         system_prompt=get_system_prompt(),
+        checkpointer=checkpointer,
     )
     logging.info(f"Agent 初始化完成，模型: {model}")
     return agent  # 直接返回 agent
@@ -120,6 +123,16 @@ def get_mcp_client():
 #     from langgraph.checkpoint.sqlite import
 # ==================== 新增：懒加载获取方法 ====================
 # 新增：以下方法供其他模块使用，如果组件未初始化会自动初始化
+
+async def get_redis_client():
+    from redis.asyncio import Redis
+    global redis_client, _redis_initialized
+    if not _redis_initialized:
+        logging.info("Redis客户端未初始化，正在自动初始化...")
+        redis_client = Redis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
+        _redis_initialized = True
+    return redis_client
+
 
 async def get_mysql_pool():
     """获取MySQL连接池，如果未初始化则自动初始化"""
@@ -159,12 +172,12 @@ def get_llm(model: str = "gpt-4o-mini"):
     return llm
 
 
-async def get_agent(model: str = "gpt-4o-mini", tools: list = []):
+async def get_agent(model: str = "gpt-4o-mini", tools: list = [], checkpointer=None):
     """获取Agent，如果依赖的组件未初始化则自动初始化"""
     # 确保LLM已初始化
     get_llm(model)
     # 调用原有的init_agent函数
-    return await init_agent(model, tools)
+    return await init_agent(model, tools, checkpointer)
 
 
 async def initialize_all():
@@ -174,7 +187,10 @@ async def initialize_all():
     await get_milvus_client()
     get_embedding_model()
     get_llm()
+    get_redis_client()
     logging.info("所有组件初始化完成")
+
+
 # ==================== 新增方法说明 ====================
 # """
 # 新增方法：
@@ -193,3 +209,4 @@ async def initialize_all():
 # @app.on_event("startup")
 # async def startup_event():
 #     await initialize_all()
+print(os.getenv("REDIS_URL"))

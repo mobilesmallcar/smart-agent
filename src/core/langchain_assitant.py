@@ -1,6 +1,10 @@
 from langchain_core.tools import tool
+from langgraph.checkpoint.sqlite import SqliteSaver
+from torch.utils.checkpoint import checkpoint
+
 from utils.connection import *
-from core.handle_data import search_main_dishes, search_similar_dishes, reservation_order
+from core.handle_data import search_main_dishes, search_similar_dishes, reservation_order, load_faq_items_from_redis, \
+    get_similarity_score, build_reservation_order, build_menu_items, buil_faq_items
 
 
 @tool
@@ -33,8 +37,94 @@ async def make_reservation(num_people: int, num_children: int, arrival_time: str
     return "预订成功"
 
 
+async def assistant_query(user_query: str):
+    """
+    接收来自前端的用户query，使用agent进行回复
+    """
+    from datetime import datetime
+    from langchain.messages import ToolMessage
+    # 1.获取agent
+    agent = await create_agent()
+    # 2.给agent一个时间提示词
+    current_date = datetime.now().strftime("%Y-%m-%d")
+    day_of_week = datetime.now().weekday() + 1
+    time_system_prompt = {"role": "system", "content": f"当前日期为：{current_date}，当前是周{day_of_week}"}
+
+    # 3.config 用户信息
+    config = {"configurable": {"thread_id": 123}}
+
+    # 4.调用agent进行回复
+    async for chunk in agent.astream(
+            {'messages': [time_system_prompt, {'role': 'user', 'content': user_query}]},
+            config=config,
+            stream_mode="messages"
+    ):
+        print(len(chunk) if len(chunk) > 2 else '')
+        print(chunk)
+        message = chunk[0]
+        if type(message) == ToolMessage:
+            continue
+        # user = chunk[1]['thread_id']
+        # print("当前用户的id为：", user)
+        # 这个message 需要通过什么方式，给到谁：需要通过接口的方式，给到前端，然后让前端去展示？
+        # SSE: Server-Sent Events
+        # SSE的数据结构：data: {"type":"token","content":"你好"}\n\n
+        # 快速地将这个方法产出的token，给到后端接口，让后端接口去输出给前端
+
+        import json
+        payload = {"content": message.content, "type": "token"}
+        payload_str = json.dumps(payload, ensure_ascii=False)
+        yield f'data: {payload_str}\n\n'
+
+
+async def get_reservation_order():
+    return await build_reservation_order()
+
+
+async def get_menu_items():
+    return await build_menu_items()
+
+
+async def get_faq_items(query: str, limit: int = 1):
+    return await buil_faq_items(query, limit)
+
+
+# (AIMessageChunk(content='', ),
+#  {'thread_id': 123,
+#   'langgraph_step': 1,
+#   'langgraph_node': 'model',
+#   'langgraph_triggers': ('branch:to:model',),
+#   'langgraph_path': ('__pregel_pull', 'model'),
+#   'langgraph_checkpoint_ns': 'model:bceb8f5d-db62-51ce-f661-1d2200ba1966',
+#   'checkpoint_ns': 'model:bceb8f5d-db62-51ce-f661-1d2200ba1966', 'ls_provider': 'openai',
+#   'ls_model_name': 'gpt-4o-mini', 'ls_model_type': 'chat', 'ls_temperature': 0.0}
+#  )
+
+
 async def create_agent():
-    return await get_agent(tools=[tool_search_main_dishes, user_flavor_search, make_reservation])
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+    import sqlite3
+    # from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+    client = MultiServerMCPClient(
+        connections={
+            "amap_map": {
+                "transport": "sse",
+                "url": "https://mcp.api-inference.modelscope.net/ccaef2a2308042/sse"
+            }
+        }
+    )
+    # checkpointer = AsyncSqliteSaver(conn=sqlite3.connect("./chekpoint.db", check_same_thread=False))
+    mcp_tools = await client.get_tools()
+    return await get_agent(tools=[tool_search_main_dishes, user_flavor_search, make_reservation] + mcp_tools)
+
+
+async def test_agent():
+    agent = await create_agent()
+    config = {"configurable": {"thread_id": "123"}}
+    res = await agent.ainvoke({"messages": [{"role": "user", "content": "您能为我做些什么?"}]}, config=config)
+    # res = await agent.ainvoke({"messages": [{"role": "user", "content": "我刚才问你什么？"}]}, config=config)
+
+    print(res["messages"][-1].content)
 
 
 async def async_test_all():
@@ -57,4 +147,13 @@ async def async_test_all():
 if __name__ == '__main__':
     import asyncio
 
-    asyncio.run(async_test_all())
+
+    # asyncio.run(async_test_all())
+    # asyncio.run(test_agent())
+    async def test_stream():
+        print("开始流式输出:")
+        async for chunk in assistant_query('你能为我做些什么?'):
+            print(chunk.strip())
+
+
+    asyncio.run(test_stream())
