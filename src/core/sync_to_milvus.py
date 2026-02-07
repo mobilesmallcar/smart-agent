@@ -1,10 +1,13 @@
-from core.handle_data import search_main_dishes
+from core.handle_data import sync_milvus_data
 
 
-def insert_data():
-    # 获取数据库数据处理后的json格式
-    json_result_data = search_main_dishes()
+def sync_milvus():
+    """
+    同步mysql数据库到milvus
+    :return:
+    """
+    sync_milvus_data()
 
 
 if __name__ == '__main__':
-    insert_data()
+    sync_milvus()

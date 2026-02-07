@@ -37,7 +37,6 @@ def search_main_dishes(to='json'):
             menu_items.append(new_result)
         else:
             raise ValueError("to参数错误")
-    print(f"测试一下返回格式{to}:获取到的菜系:", [print(item) for item in menu_items], "获取到的数据有:", len(rows))
     return menu_items
 
 

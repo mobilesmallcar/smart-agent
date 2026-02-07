@@ -47,7 +47,8 @@ async def create_agent():
 
 if __name__ == '__main__':
     print(f"{'测试获取菜品':*^50}")
-    search_main_dishes()
+    res = search_main_dishes()
+    print("测试一下返回格式[json]获取到的菜系:", *res, f"获取到的数据有:{len(res)}", sep='\n')
     print(f"{'测试获取用户问题':*^50}")
     res = search_similar_dishes("有什么鱼")
     print("对于用户问题，返回结果为:\n", '\n'.join(res[0].split('\\n')))
