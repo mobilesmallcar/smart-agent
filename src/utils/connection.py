@@ -17,6 +17,7 @@ embedding_model = None  # Embedding 模型（可复用）
 llm = None  # LLM 实例（复用）
 milvus_collection_name: str | None = None
 redis_client = None
+agent = None
 # ==================== 初始化状态标志 ====================
 # 新增：记录各组件初始化状态
 _mysql_initialized = False
@@ -24,6 +25,7 @@ _milvus_initialized = False
 _embedding_initialized = False
 _llm_initialized = False
 _redis_initialized = False
+_agent_initialized = False
 
 
 async def init_mysql_pool():
@@ -64,29 +66,31 @@ async def init_milvus_client():
 def get_system_prompt():
     with open(str(SYSTEM_PROMPT_FILE), 'r', encoding="utf-8") as f:
         content = f.read()
-        print(f"系统提示词:{content}")
+        # logging.info(f"系统提示词:{content}")
     return content
 
 
-# Agent（现代异步方式）
 async def init_agent(model: str = "gpt-4o-mini", tools: list = [], checkpointer=None):
     from langgraph.checkpoint.memory import InMemorySaver
     from langchain.agents import create_agent
     from langchain_openai import ChatOpenAI
 
-    global llm, _llm_initialized
+    global llm, _llm_initialized, agent
     if checkpointer is None:
+        logging.info(f"{'会有检查点保存用户信息':=^50}")
         checkpointer = InMemorySaver()
     if llm is None:
         llm = ChatOpenAI(model=model, temperature=0)
         _llm_initialized = True
 
-    agent = create_agent(
-        model=llm,
-        tools=tools,
-        system_prompt=get_system_prompt(),
-        checkpointer=checkpointer,
-    )
+    if agent is None:
+        agent = create_agent(
+            model=llm,
+            tools=tools,
+            system_prompt=get_system_prompt(),
+            checkpointer=checkpointer,
+        )
+        _agent_initialized = True
     logging.info(f"Agent 初始化完成，模型: {model}")
     return agent  # 直接返回 agent
 
@@ -187,9 +191,8 @@ async def initialize_all():
     await get_milvus_client()
     get_embedding_model()
     get_llm()
-    get_redis_client()
+    await get_redis_client()
     logging.info("所有组件初始化完成")
-
 
 # ==================== 新增方法说明 ====================
 # """
@@ -209,4 +212,4 @@ async def initialize_all():
 # @app.on_event("startup")
 # async def startup_event():
 #     await initialize_all()
-print(os.getenv("REDIS_URL"))
+# print(os.getenv("REDIS_URL"))

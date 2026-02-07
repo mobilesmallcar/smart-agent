@@ -1,4 +1,7 @@
-from configuration.config import FaqItem, FAQ_ITMES
+import logging
+
+from configuration.entity import FaqItem
+from configuration.config import FAQ_ITMES
 from utils.connection import get_redis_client
 
 
@@ -60,4 +63,4 @@ async def sync_faq_items_to_redis():
     result = pipeline.execute()
 
     all_faq_keys = client.smembers("faq:all_items")
-    print(all_faq_keys)
+    logging.info("所有的缓存键为:", all_faq_keys)

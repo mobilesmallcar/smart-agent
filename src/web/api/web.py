@@ -1,13 +1,18 @@
 """
 定义后端的所有的接口
 """
+import logging
 from typing import Optional, List
 
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s'
+)
 # 1、导入FastAPI
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from configuration.config import ReservationListResponse, MenuListResponse, FAQResponse
+from configuration.entity import ReservationListResponse, MenuListResponse, FAQResponse
 from core.langchain_assitant import assistant_query, get_reservation_order, get_faq_items, get_menu_items
 # 引入StreamingResponse，用于发送事件流：EventStream
 from starlette.responses import StreamingResponse

@@ -1,10 +1,13 @@
+import logging
+
 from langchain_core.tools import tool
 from langgraph.checkpoint.sqlite import SqliteSaver
 from torch.utils.checkpoint import checkpoint
 
+from configuration.entity import ReservationToolArgsInfo
 from utils.connection import *
 from core.handle_data import search_main_dishes, search_similar_dishes, reservation_order, load_faq_items_from_redis, \
-    get_similarity_score, build_reservation_order, build_menu_items, buil_faq_items
+    get_similarity_score, build_reservation_order, build_menu_items, build_faq_items
 
 
 @tool
@@ -33,13 +36,18 @@ async def make_reservation(num_people: int, num_children: int, arrival_time: str
     用来进行餐厅预定的工具：
     通过MySQL向数据库当中写入数据
     """
-    await reservation_order(num_people, num_children, arrival_time, seat_preference, main_dish_preference, comment)
-    return "预订成功"
+    try:
+        await reservation_order(num_people, num_children, arrival_time, seat_preference, main_dish_preference, comment)
+        logging.info("预定成功")
+    except Exception as e:
+        logging.error(f"预定失败: {e}")
+        # 可以选择重新抛出异常
+        raise
 
 
 async def assistant_query(user_query: str):
     """
-    接收来自前端的用户query，使用agent进行回复
+        接收来自前端的用户query，使用agent进行回复
     """
     from datetime import datetime
     from langchain.messages import ToolMessage
@@ -59,22 +67,36 @@ async def assistant_query(user_query: str):
             config=config,
             stream_mode="messages"
     ):
-        print(len(chunk) if len(chunk) > 2 else '')
-        print(chunk)
-        message = chunk[0]
-        if type(message) == ToolMessage:
-            continue
-        # user = chunk[1]['thread_id']
-        # print("当前用户的id为：", user)
-        # 这个message 需要通过什么方式，给到谁：需要通过接口的方式，给到前端，然后让前端去展示？
-        # SSE: Server-Sent Events
-        # SSE的数据结构：data: {"type":"token","content":"你好"}\n\n
-        # 快速地将这个方法产出的token，给到后端接口，让后端接口去输出给前端
-
         import json
-        payload = {"content": message.content, "type": "token"}
-        payload_str = json.dumps(payload, ensure_ascii=False)
-        yield f'data: {payload_str}\n\n'
+        if len(chunk) > 2:
+            logging.error(f"有大于2的chunk,size为:{len(chunk)}")
+        # print(chunk)
+        # logging.info(chunk)
+        # logging.info("==============",chunk[0])
+        message = chunk[0]
+        if isinstance(message, ToolMessage):
+            # 工具消息 - 表示工具调用结果
+            logging.info(f"工具调用结果: {message.content[:100]}...")
+
+            # 可以返回工具调用结果给前端
+            payload = {
+                "content": f"工具调用完成: {message.name if hasattr(message, 'name') else '未知工具'}",
+                "type": "tool_result",
+                "tool_name": getattr(message, 'name', 'unknown'),
+                "tool_result": message.content[:200]  # 截断以避免过大
+            }
+            yield f'data: {json.dumps(payload, ensure_ascii=False)}\n\n'
+        else:
+            # user = chunk[1]['thread_id']
+            # logging.info("当前用户的id为：", user)
+            # 这个message 需要通过什么方式，给到谁：需要通过接口的方式，给到前端，然后让前端去展示？
+            # SSE: Server-Sent Events
+            # SSE的数据结构：data: {"type":"token","content":"你好"}\n\n
+            # 快速地将这个方法产出的token，给到后端接口，让后端接口去输出给前端
+
+            payload = {"content": message.content, "type": "token"}
+            payload_str = json.dumps(payload, ensure_ascii=False)
+            yield f'data: {payload_str}\n\n'
 
 
 async def get_reservation_order():
@@ -86,7 +108,7 @@ async def get_menu_items():
 
 
 async def get_faq_items(query: str, limit: int = 1):
-    return await buil_faq_items(query, limit)
+    return await build_faq_items(query, limit)
 
 
 # (AIMessageChunk(content='', ),
@@ -101,6 +123,7 @@ async def get_faq_items(query: str, limit: int = 1):
 #  )
 
 
+# ==========================以下代码是测试用==================================
 async def create_agent():
     from langchain_mcp_adapters.client import MultiServerMCPClient
     import sqlite3

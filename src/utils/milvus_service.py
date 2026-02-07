@@ -95,4 +95,3 @@ async def async_build_milvus(mysql_jsons: List[str]):
     logging.info(f"集合 {collection_name} 已加载，可搜索")
 
     return res
-
