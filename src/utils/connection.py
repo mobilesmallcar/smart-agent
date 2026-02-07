@@ -18,6 +18,7 @@ llm = None  # LLM 实例（复用）
 milvus_collection_name: str | None = None
 redis_client = None
 agent = None
+checkpointer = None
 # ==================== 初始化状态标志 ====================
 # 新增：记录各组件初始化状态
 _mysql_initialized = False
@@ -70,13 +71,15 @@ def get_system_prompt():
     return content
 
 
-async def init_agent(model: str = "gpt-4o-mini", tools: list = [], checkpointer=None):
+async def init_agent(model: str = "gpt-4o-mini", tools: list = [], new_checkpoint=None):
     from langgraph.checkpoint.memory import InMemorySaver
     from langchain.agents import create_agent
     from langchain_openai import ChatOpenAI
 
-    global llm, _llm_initialized, agent
-    if checkpointer is None:
+    global llm, _llm_initialized, agent, checkpointer
+    if new_checkpoint is not None:
+        checkpointer = new_checkpoint
+    elif checkpointer is None:
         logging.info(f"{'会有检查点保存用户信息':=^50}")
         checkpointer = InMemorySaver()
     if llm is None:
@@ -91,7 +94,9 @@ async def init_agent(model: str = "gpt-4o-mini", tools: list = [], checkpointer=
             checkpointer=checkpointer,
         )
         _agent_initialized = True
-    logging.info(f"Agent 初始化完成，模型: {model}")
+        logging.info(f"Agent 初始化完成，模型: {model}")
+    else:
+        logging.info(f"Agent 加载成功，模型: {model}")
     return agent  # 直接返回 agent
 
 

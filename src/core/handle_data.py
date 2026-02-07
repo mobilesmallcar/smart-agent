@@ -50,7 +50,7 @@ async def search_similar_dishes(user_query: str):
     基于用户的口味，来去查找相关的菜品
     """
     # 1、构建用户query的向量
-    logging.info("客户问到:", user_query)
+    logging.info(f"客户问到:{user_query}")
     embeddings = get_embedding_model()
     query_vector = embeddings.embed_query(user_query)
 
@@ -65,10 +65,12 @@ async def search_similar_dishes(user_query: str):
         output_fields=["text"],
         limit=1
     )
-    logging.info("当前查找结果为：", search_res)
+    # logging.info("当前查找结果为：", search_res)
     # data: [[{'id': 464106178340458506, 'distance': 0.9028173685073853, 'entity': {'text'}}]]
     # 4、解析搜索结果
+    logging.info(f"当前的输入为【{user_query}】,")
     if search_res:
+        logging.info(f"查询到喜好结果{len(search_res)}条...")
         all_results = search_res[0]
         # all_results: 列表
         final_result = []
@@ -79,6 +81,7 @@ async def search_similar_dishes(user_query: str):
 
         return final_result
     else:
+        logging.info("在当前库里面没有找到和用户喜好相关的菜品...")
         return "在当前库里面没有找到和用户喜好相关的菜品"
 
 

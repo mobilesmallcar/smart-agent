@@ -61,9 +61,11 @@ async def assistant_query(user_query: str):
     # 3.config 用户信息
     config = {"configurable": {"thread_id": 123}}
 
+    prompt = {'messages': [time_system_prompt, {'role': 'user', 'content': user_query}]}
+    logging.info(f"用户输入之后构建的prompt为: {prompt}")
     # 4.调用agent进行回复
     async for chunk in agent.astream(
-            {'messages': [time_system_prompt, {'role': 'user', 'content': user_query}]},
+            prompt,
             config=config,
             stream_mode="messages"
     ):
@@ -76,8 +78,7 @@ async def assistant_query(user_query: str):
         message = chunk[0]
         if isinstance(message, ToolMessage):
             # 工具消息 - 表示工具调用结果
-            logging.info(f"工具调用结果: {message.content[:100]}...")
-
+            logging.info(f"{'工具调用开始':=^50}")
             # 可以返回工具调用结果给前端
             payload = {
                 "content": f"工具调用完成: {message.name if hasattr(message, 'name') else '未知工具'}",
